@@ -1,0 +1,7 @@
+{
+  "activex_host": {
+    "arc": true,
+    "out": "tests/conformance/activex_host.out",
+    "src": "tests/conformance/activex_host.zan"
+  }
+}
