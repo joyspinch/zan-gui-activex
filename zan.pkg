@@ -1,7 +1,7 @@
 name = "Zan.Gui.ActiveX"
 namespace_root = "Zan.Gui.ActiveX"
 version = "2.0.0"
-description = "Windows ActiveX and OCX controls hosted on Zan.Gui v2 NativeEmbed"
+description = "Windows ActiveX and OCX controls hosted on Zan.Gui NativeEmbed"
 author = "Zan Team"
 license = "LicenseRef-Zan-MIT-Custom"
 capabilities = ["Clipboard", "File", "Native"]

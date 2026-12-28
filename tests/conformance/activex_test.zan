@@ -1,7 +1,7 @@
 using System;
 using Zan.Gui.ActiveX;
 
-namespace ActiveXV2Test;
+namespace ActiveXTest;
 
 public static class Program {
     public static int Main() {
@@ -12,7 +12,7 @@ public static class Program {
         host.OnAttach((nint)0, 0, 0, 640, 480);
         host.OnResize(10, 20, 800, 600);
         host.Dispose();
-        Console.WriteLine("PASS activex_v2 (progId=" + host.ProgId + ", msg=" + (failedMsg != "" ? failedMsg : "win") + ")");
+        Console.WriteLine("PASS activex (progId=" + host.ProgId + ", msg=" + (failedMsg != "" ? failedMsg : "win") + ")");
         return 0;
     }
 }
