@@ -1,11 +1,11 @@
 name = "Zan.Gui.ActiveX"
 namespace_root = "Zan.Gui.ActiveX"
-version = "1.0.0"
-description = "Windows ActiveX and OCX controls hosted by Zan.Gui"
+version = "2.0.0"
+description = "Windows ActiveX and OCX controls hosted on Zan.Gui v2 NativeEmbed"
 author = "Zan Team"
 license = "LicenseRef-Zan-MIT-Custom"
 capabilities = ["Clipboard", "File", "Native"]
 
 [dependencies]
-Zan.Gui = { version = "^1.0.0", source = "github:joyspinch/zan-gui#main" }
+Zan.Gui = { version = "^2.0.0", source = "github:joyspinch/zan-gui#main" }
 Zan.Com = { version = "^1.0.0", source = "github:joyspinch/zan-com#main" }

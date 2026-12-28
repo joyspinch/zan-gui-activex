@@ -1,52 +1,115 @@
 using System;
-using System.Collections.Generic;
 using Zan.Com;
 using Zan.Gui;
-using Zan.Gui.Core;
+
 namespace Zan.Gui.ActiveX;
 
-public class ActiveXHost : NativeWindowHost {
-    [ModuleInitializer]
-    internal static void RegisterControl() {
-        ControlFactory.RegisterDefault("ActiveXHost", (string kind) => new ActiveXHost());
-    }
-    public override Control CreateCloneShell() { return new ActiveXHost(); }
+// Windows ActiveX / OCX 宿主控件（Zan.Gui v2 NativeEmbed 实现）：
+// 在 HTML 中通过 <native-view bind="MyActiveX" flex="1" /> 挂载，自动在 OS 主线程同步生命周期与边界。
+public class ActiveXHost : NativeEmbed, IDisposable {
     private string progId = "";
-    private ActiveXNativeEntry entry;
-    public Action<ActiveXHost> Ready;
-    public Action<string> Failed;
+    private nint control = (nint)0;
+    private ComObject? automation = null;
+    private bool initialized = false;
+    private bool attempted = false;
+
+    public Action<ActiveXHost>? Ready = null;
+    public Action<string>? Failed = null;
     public string LastError = "";
-    public ActiveXHost() : base() { }
-    public ActiveXHost(string id) : base() { progId = id != null ? id : ""; }
-    public override string Kind() { return "ActiveXHost"; }
+
+    public ActiveXHost() : base((nint)0, "ActiveX Control") { }
+
+    public ActiveXHost(string id) : base((nint)0, id != null && id != "" ? ("ActiveX: " + id) : "ActiveX Control") {
+        this.progId = id != null ? id : "";
+    }
+
     public string ProgId {
-        get { return progId; }
+        get { return this.progId; }
         set {
             string next = value != null ? value : "";
-            if (next == progId) { return; }
-            progId = next;
-            Reload();
+            if (next == this.progId) { return; }
+            this.progId = next;
+            this.PlaceholderText = next != "" ? ("ActiveX: " + next) : "ActiveX Control";
+            this.Reload();
         }
     }
+
+    public ComObject? Automation { get { return this.automation; } }
+    public nint WindowHandle() { return this.Handle; }
+
+    public override void OnAttach(nint parentHandle, int x, int y, int w, int h) {
+        this.ParentHandle = parentHandle;
+        this.LastX = x; this.LastY = y; this.LastW = w; this.LastH = h;
+        if (this.progId == "" || w <= 0 || h <= 0) { return; }
+        #if WINDOWS
+        if (parentHandle == (nint)0 || this.attempted) { return; }
+        this.attempted = true;
+        this.LastError = "";
+        try {
+            ComException.Check(ActiveXNative.Initialize((nint)0), "OleInitialize");
+            this.initialized = true;
+            nint child = ActiveXNative.Child(parentHandle, w, h);
+            if (child == (nint)0) { throw new Exception("ActiveX child window creation failed"); }
+            this.Handle = child;
+            this.control = ActiveXNative.Attach(this.progId, child);
+            try { this.automation = ComObject.FromUnknown(this.control); }
+            catch (ComException e) { if (e.Code != -2147467262) { throw e; } }
+            ActiveXNative.Move(child, (nint)0, x, y, w, h, 20);
+            ActiveXNative.Show(child, 4);
+            this.Attached = true;
+            Action<ActiveXHost>? cb = this.Ready;
+            if (cb != null) { cb(this); }
+        } catch (Exception err) {
+            this.CloseNative();
+            this.LastError = err.Message;
+            Action<string>? fcb = this.Failed;
+            if (fcb != null) { fcb(err.Message); }
+        }
+        #else
+        if (!this.attempted) {
+            this.attempted = true;
+            this.LastError = "ActiveX requires Windows";
+            Action<string>? fcb = this.Failed;
+            if (fcb != null) { fcb(this.LastError); }
+        }
+        #endif
+    }
+
+    public override void OnResize(int x, int y, int w, int h) {
+        this.LastX = x; this.LastY = y; this.LastW = w; this.LastH = h;
+        #if WINDOWS
+        if (this.Handle != (nint)0 && w > 0 && h > 0) {
+            ActiveXNative.Move(this.Handle, (nint)0, x, y, w, h, 20);
+        }
+        #endif
+    }
+
+    public override void OnDetach() {
+        this.CloseNative();
+        this.Attached = false;
+        this.attempted = false;
+    }
+
     public void Reload() {
-        App current = this.FindApp();
-        if (entry != null) { entry.Retire(current); entry = null; }
-        LastError = "";
-        if (current != null && current.isRunning) { this.UpdateWindow(current); current.RequestRedraw(); }
+        nint prevParent = this.ParentHandle;
+        int x = this.LastX; int y = this.LastY; int w = this.LastW; int h = this.LastH;
+        this.OnDetach();
+        if (prevParent != (nint)0 && w > 0 && h > 0) {
+            this.OnAttach(prevParent, x, y, w, h);
+        }
     }
-    // Borrowed until a reload, removal or app shutdown.
-    public ComObject Automation { get { return entry == null ? null : entry.Dispatch(); } }
-    public nint WindowHandle() { return entry == null ? (nint)0 : entry.WindowHandle(); }
-    public override NativeWindowEntry CreateNativeEntry(App app) {
-        LastError = "";
-        entry = new ActiveXNativeEntry(this);
-        return entry;
+
+    private void CloseNative() {
+        #if WINDOWS
+        ComObject? auto = this.automation;
+        if (auto != null) { auto.Dispose(); this.automation = null; }
+        if (this.Handle != (nint)0) { ActiveXNative.Destroy(this.Handle); this.Handle = (nint)0; }
+        if (this.control != (nint)0) { Com.Release(this.control); this.control = (nint)0; }
+        if (this.initialized) { this.initialized = false; ActiveXNative.Shutdown(); }
+        #endif
     }
-    protected override List<PropSpec> DefineProps() {
-        List<PropSpec> props = new List<PropSpec>();
-        props.Add(PropSpec.Text("progid", "ActiveX ProgID or CLSID").Str(
-            (Control c) => ((ActiveXHost)c).ProgId,
-            (Control c, string id) => { ((ActiveXHost)c).ProgId = id; }));
-        return props;
+
+    public void Dispose() {
+        this.OnDetach();
     }
 }
