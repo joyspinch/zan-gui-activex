@@ -84,6 +84,14 @@ public class ActiveXHost : NativeEmbed, IDisposable {
         #endif
     }
 
+    public override void OnVisibilityChanged(bool visible) {
+        #if WINDOWS
+        if (this.Handle != (nint)0) {
+            ActiveXNative.Show(this.Handle, visible ? 4 : 0);
+        }
+        #endif
+    }
+
     public override void OnDetach() {
         this.CloseNative();
         this.Attached = false;
